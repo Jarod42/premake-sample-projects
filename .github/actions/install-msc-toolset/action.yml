@@ -1,0 +1,53 @@
+name: 'Install msc toolset'
+description: 'Install msc toolset'
+inputs:
+  toolset:
+    description: 'one of msc-141, msc-141_xp, msc-142'
+    required: true
+    default: 'msc-141'
+
+runs:
+  using: "composite"
+  steps:
+
+    - name: List installed MSVC tool versions and platform toolsets
+      shell: pwsh
+      run: |
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+        "MSVC tool folders:"
+        Get-ChildItem "$vs\VC\Tools\MSVC" | ForEach-Object { "  $($_.Name)" }
+        "Win32 platform toolsets known to MSBuild:"
+        Get-ChildItem "$vs\MSBuild\Microsoft\VC" -Directory | ForEach-Object {
+          $p = Join-Path $_.FullName 'Platforms\Win32\PlatformToolsets'
+          if (Test-Path $p) { Get-ChildItem $p -Directory | ForEach-Object { "  $($_.Parent.Parent.Parent.Parent.Name)\$($_.Name)" } }
+        }
+
+    - name: Install the toolset
+      run: |
+        $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+        $vs = & "$installer\vswhere.exe" -latest -property installationPath
+        "Visual Studio: $vs"
+        $components = switch ('${{ inputs.toolset }}') {
+            'msc-141'    { @('Microsoft.VisualStudio.Component.VC.v141.x86.x64') }
+            'msc-141_xp' { @('Microsoft.VisualStudio.Component.VC.v141.x86.x64', 'Microsoft.VisualStudio.Component.WinXP') }
+            'msc-142'    { @('Microsoft.VisualStudio.ComponentGroup.VC.Tools.142.x86.x64') }
+        }
+        $vsArgs = @('modify', '--installPath', "`"$vs`"", '--quiet', '--norestart', '--nocache')
+        foreach ($c in $components) { $vsArgs += @('--add', $c) }
+        "vs_installer $($vsArgs -join ' ')"
+        $p = Start-Process -FilePath "$installer\vs_installer.exe" -ArgumentList $vsArgs -Wait -PassThru
+        "vs_installer exit code: $($p.ExitCode)"
+        if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "vs_installer failed" }
+      shell: pwsh
+
+    - name: List installed MSVC tool versions and platform toolsets
+      shell: pwsh
+      run: |
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+        "MSVC tool folders:"
+        Get-ChildItem "$vs\VC\Tools\MSVC" | ForEach-Object { "  $($_.Name)" }
+        "Win32 platform toolsets known to MSBuild:"
+        Get-ChildItem "$vs\MSBuild\Microsoft\VC" -Directory | ForEach-Object {
+          $p = Join-Path $_.FullName 'Platforms\Win32\PlatformToolsets'
+          if (Test-Path $p) { Get-ChildItem $p -Directory | ForEach-Object { "  $($_.Parent.Parent.Parent.Parent.Name)\$($_.Name)" } }
+        }
